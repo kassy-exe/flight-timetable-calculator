@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>飛行機ダイヤ計算</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", Meiryo, sans-serif; }
+  body { margin: 0; padding: 24px 16px; background: Canvas; color: CanvasText; }
+  main { max-width: 560px; margin: auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 8px; }
+  p { line-height: 1.6; }
+  .hint { opacity: .75; font-size: .92rem; }
+  form, .result { border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); border-radius: 14px; padding: 18px; margin-top: 18px; }
+  label { display: block; font-weight: 650; margin: 12px 0 6px; }
+  input { box-sizing: border-box; width: 100%; padding: 12px; font: inherit; font-size: 1.1rem; border: 1px solid #8888; border-radius: 9px; background: Canvas; color: CanvasText; }
+  button { width: 100%; margin-top: 18px; padding: 13px; border: 0; border-radius: 9px; background: #2563eb; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+  .big { font-size: 2rem; font-weight: 800; margin: 4px 0 12px; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; margin: 0; }
+  dt { opacity: .8; } dd { margin: 0; font-weight: 650; text-align: right; }
+  .error { color: #dc2626; font-weight: 650; }
+  .result[hidden], .error[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>飛行機ダイヤ計算</h1>
+  <p class="hint">時間は「HH:MM」で入力（例：1時間15分 → 01:15）。次の往復までの間隔5分を自動で加算する。</p>
+
+  <form id="form">
+    <label for="outbound">行き</label>
+    <input id="outbound" inputmode="numeric" placeholder="例：01:15" value="01:15" required>
+    <label for="turnaround">折り返し</label>
+    <input id="turnaround" inputmode="numeric" placeholder="例：01:00" value="01:00" required>
+    <label for="return">帰り</label>
+    <input id="return" inputmode="numeric" placeholder="例：01:10" value="01:10" required>
+    <button type="submit">計算する</button>
+  </form>
+
+  <section class="result" id="result" hidden aria-live="polite">
+    <div class="hint">始発時刻</div>
+    <div class="big" id="start">--:--</div>
+    <dl>
+      <dt>計算する時間枠</dt><dd id="window"></dd>
+      <dt>1往復の所要時間</dt><dd id="cycle"></dd>
+      <dt>最大往復数</dt><dd id="rounds"></dd>
+      <dt>運航便数（片道便）</dt><dd id="flights"></dd>
+      <dt>始発前の余り（切り捨て後）</dt><dd id="before"></dd>
+      <dt>最終到着時刻</dt><dd id="last"></dd>
+      <dt>最終到着後の余り</dt><dd id="after"></dd>
+    </dl>
+    <p class="hint" id="note"></p>
+  </section>
+  <p class="error" id="error" hidden role="alert"></p>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const BETWEEN = 5;
+  const DAY = 24 * 60;
+  const format = mins => {
+    mins = Math.max(0, Math.floor(mins));
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  };
+  const parse = value => {
+    const s = value.trim();
+    let h, m;
+    if (/^\d{1,3}:\d{1,2}$/.test(s)) {
+      [h, m] = s.split(':').map(Number);
+    } else if (/^\d{3,4}$/.test(s)) {
+      h = Number(s.slice(0, -2)); m = Number(s.slice(-2));
+    } else {
+      throw new Error('時間は「HH:MM」または「HHMM」で入力してね。');
+    }
+    if (m > 59 || h < 0 || h * 60 + m <= 0) throw new Error('分は00〜59、時間は0より大きく入力してね。');
+    return h * 60 + m;
+  };
+  $('form').addEventListener('submit', e => {
+    e.preventDefault();
+    $('error').hidden = true;
+    $('result').hidden = true;
+    try {
+      const out = parse($('outbound').value);
+      const turn = parse($('turnaround').value);
+      const ret = parse($('return').value);
+      const baseCycle = out + turn + ret;
+      const cycle = baseCycle + BETWEEN;
+      const window = baseCycle > DAY ? DAY * 2 : DAY;
+      const rounds = Math.floor((window + BETWEEN) / cycle);
+      if (rounds < 1) throw new Error('48時間でも1往復が入りません。入力時間を確認してね。');
+      const used = rounds * baseCycle + (rounds - 1) * BETWEEN;
+      const leftover = window - used;
+      const start = Math.floor((leftover / 2) / 5) * 5;
+      const finalArrival = start + used;
+      const after = window - finalArrival;
+      $('start').textContent = format(start);
+      $('window').textContent = window === DAY ? '24時間' : '48時間';
+      $('cycle').textContent = format(cycle) + '（次の往復まで5分を含む）';
+      $('rounds').textContent = rounds + '往復';
+      $('flights').textContent = (rounds * 2) + '便';
+      $('before').textContent = format(start);
+      $('last').textContent = (finalArrival >= DAY ? '翌日 ' : '') + format(finalArrival % DAY);
+      $('after').textContent = format(after);
+      $('note').textContent = `余り${format(leftover)}を半分に分け、始発時刻を5分刻みで切り捨てた結果。`;
+      $('result').hidden = false;
+    } catch (err) {
+      $('error').textContent = err.message;
+      $('error').hidden = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
