@@ -79,10 +79,19 @@
     return h * 60 + m;
   };
   const fields = [$('outbound'), $('turnaround'), $('return')];
+  let calculated = false;
+  const doClear = () => {
+    fields.forEach(field => { field.value = ''; });
+    $('error').hidden = true;
+    $('result').hidden = true;
+    calculated = false;
+    fields[0].focus();
+  };
   fields.forEach((field, i) => {
     field.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
+      if (calculated) { doClear(); return; }
       if (i < fields.length - 1) {
         fields[i + 1].focus();
         fields[i + 1].select();
@@ -90,13 +99,9 @@
         $('form').requestSubmit();
       }
     });
+    field.addEventListener('input', () => { calculated = false; });
   });
-  $('clear').addEventListener('click', () => {
-    fields.forEach(field => { field.value = ''; });
-    $('error').hidden = true;
-    $('result').hidden = true;
-    fields[0].focus();
-  });
+  $('clear').addEventListener('click', doClear);
   $('form').addEventListener('submit', e => {
     e.preventDefault();
     $('error').hidden = true;
@@ -125,6 +130,7 @@
       $('after').textContent = format(after);
       $('note').textContent = `余り${format(leftover)}を半分に分け、始発時刻を5分刻みで切り捨てた結果。`;
       $('result').hidden = false;
+      calculated = true;
     } catch (err) {
       $('error').textContent = err.message;
       $('error').hidden = false;
