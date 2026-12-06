@@ -15,6 +15,7 @@
   label { display: block; font-weight: 650; margin: 12px 0 6px; }
   input { box-sizing: border-box; width: 100%; padding: 12px; font: inherit; font-size: 1.1rem; border: 1px solid #8888; border-radius: 9px; background: Canvas; color: CanvasText; }
   button { width: 100%; margin-top: 18px; padding: 13px; border: 0; border-radius: 9px; background: #2563eb; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+  button.clear { background: transparent; color: CanvasText; border: 1px solid #8888; margin-top: 10px; }
   .big { font-size: 2rem; font-weight: 800; margin: 4px 0 12px; }
   dl { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; margin: 0; }
   dt { opacity: .8; } dd { margin: 0; font-weight: 650; text-align: right; }
@@ -35,6 +36,7 @@
     <label for="return">帰り</label>
     <input id="return" inputmode="numeric" placeholder="例：01:10" value="01:10" required>
     <button type="submit">計算する</button>
+    <button type="button" class="clear" id="clear">クリア</button>
   </form>
 
   <section class="result" id="result" hidden aria-live="polite">
@@ -76,6 +78,25 @@
     if (m > 59 || h < 0 || h * 60 + m <= 0) throw new Error('分は00〜59、時間は0より大きく入力してね。');
     return h * 60 + m;
   };
+  const fields = [$('outbound'), $('turnaround'), $('return')];
+  fields.forEach((field, i) => {
+    field.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (i < fields.length - 1) {
+        fields[i + 1].focus();
+        fields[i + 1].select();
+      } else {
+        $('form').requestSubmit();
+      }
+    });
+  });
+  $('clear').addEventListener('click', () => {
+    fields.forEach(field => { field.value = ''; });
+    $('error').hidden = true;
+    $('result').hidden = true;
+    fields[0].focus();
+  });
   $('form').addEventListener('submit', e => {
     e.preventDefault();
     $('error').hidden = true;
