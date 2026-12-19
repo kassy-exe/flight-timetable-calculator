@@ -122,8 +122,8 @@ $('status').textContent='読み取り完了（'+(got.length?got.join('・'):'時
 }catch(e){$('status').textContent='読み取りに失敗。時間を手入力してね。'}$('scan').disabled=false;});
 function parse(v){const s=v.trim().replace(/[：]/g,':');let m=s.match(/^(\d{1,3}):(\d{1,2})$/);if(!m&&/^\d{3,4}$/.test(s))m=[s,s.slice(0,-2),s.slice(-2)];if(!m)throw Error('「01:05」または「0105」の形で入力してね。');const h=+m[1],n=+m[2];if(n>59||h*60+n<=0)throw Error('時間の入力を確認してね。');return h*60+n;}
 const fmt=n=>{n=((Math.floor(n)%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
-function inCurfew(t,s,e){t=((t%1440)+1440)%1440;if(s===e)return false;return s<e?(t>=s&&t<e):(t>=s||t<e);}
-function validStart(start,rounds,out,turn,ret,use,hs,he,ds,de){let t=start;for(let i=0;i<rounds;i++){if(use){if(hs!==null&&(inCurfew(t,hs,he)||inCurfew(t+out+turn+ret,hs,he)))return false;if(ds!==null&&(inCurfew(t+out,ds,de)||inCurfew(t+out+turn,ds,de)))return false;}t+=out+turn+ret+5;}return true;}
+function inCurfew(t,s,e){t=((t%1440)+1440)%1440;if(s===e)return false;return s<e?(t>=s&&t<=e):(t>=s||t<=e);}
+function validStart(start,rounds,out,turn,ret,use,hs,he,ds,de){let t=start;for(let i=0;i<rounds;i++){if(use){if(hs!==null&&(inCurfew(t,hs,he)||inCurfew(t+out+turn+ret,hs,he)))return false;if(ds!==null&&(inCurfew(t+out,ds,de)||inCurfew(t+out+turn,ds,de)))return false;}t+=out+turn+ret+turn;}return true;}
 $('calc').addEventListener('click',()=>{$('error').hidden=true;$('result').hidden=true;try{
 for(const[id,name]of[['out','行き（FLIGHT TIME）'],['turn','折り返し（TURNAROUND）'],['ret','帰り（FLIGHT TIME）']])if(!$ (id).value.trim())throw Error(name+'が未入力。スクショに写っていない場合は手入力してね。');
 const out=parse($('out').value),turn=parse($('turn').value),ret=parse($('ret').value),base=out+turn+ret,day=1440,use=$('useCurfew').checked;let window=1440;
@@ -135,9 +135,9 @@ if(use){
  if(dsv||dev){if(!dsv||!dev)throw Error('目的地CURFEWは開始・終了の両方を入力してね。');ds=parse(dsv);de=parse(dev);if(ds>=1440||de>=1440)throw Error('CURFEWは24時間表記で入力してね。');}
 }
 function search(win){let b=null;
-for(let rounds=Math.floor((win+5)/(base+5));rounds>=1&&!b;rounds--){
+for(let rounds=Math.floor((win+turn)/(base+turn));rounds>=1&&!b;rounds--){
  for(let start=0;start<day;start+=5){
-  const used=rounds*base+(rounds-1)*5,arrival=start+used,after=win-arrival;
+  const used=rounds*base+(rounds-1)*turn,arrival=start+used,after=win-arrival;
   if(used>win)continue;
   if(validStart(start,rounds,out,turn,ret,use,cs,ce,ds,de)){
    const diff=arrival<=win?Math.abs(start-after):Math.abs(start-(win-used)),candidate={start,rounds,used,arrival,after,diff};
@@ -150,7 +150,7 @@ let best=search(1440);
 if(!best){window=2880;best=search(2880);}
 if(!best)throw Error('CURFEWを避けて運航できるダイヤが見つからない。時間やCURFEW設定を確認してね。');
 $('start').textContent=fmt(best.start);$('window').textContent=window===day?'24時間':'48時間';$('rounds').textContent=best.rounds+'往復';$('flights').textContent=best.rounds*2+'便';$('last').textContent=(best.arrival>=2880?'翌々日 ':best.arrival>=day?'翌日 ':'')+fmt(best.arrival);$('before').textContent=fmt(best.start);$('after').textContent=fmt(best.arrival<=window?best.after:window-best.used);
-$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。往復間隔5分を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`:`CURFEWなしで計算。往復間隔5分を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`;
+$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。自空港の折り返し（TURNAROUND）を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`:`CURFEWなしで計算。自空港の折り返し（TURNAROUND）を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`;
 $('result').hidden=false;
 }catch(e){$('error').textContent=e.message;$('error').hidden=false;}});
 </script></body></html>
