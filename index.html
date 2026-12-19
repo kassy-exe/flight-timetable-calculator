@@ -134,38 +134,55 @@ if(use){
  const dsv=$('destCurfewStart').value.trim(),dev=$('destCurfewEnd').value.trim();
  if(dsv||dev){if(!dsv||!dev)throw Error('目的地CURFEWは開始・終了の両方を入力してね。');ds=parse(dsv);de=parse(dev);if(ds>=1440||de>=1440)throw Error('CURFEWは24時間表記で入力してね。');}
 }
-function search(win){let b=null;
-const L=cs!==null&&win===1440?(((cs-ce+1440)%1440)||1440):win,b0=cs!==null&&win===1440?ce:0;
-for(let rounds=Math.floor((win+turn)/(base+turn));rounds>=1&&!b;rounds--){
- const used=rounds*base+(rounds-1)*turn;
- if(used>L)continue;
- for(let start=0;start<day;start+=5){
-  const before=(start-b0+1440)%1440,after=L-before-used;
-  if(after<0)continue;
-  if(!validStart(start,rounds,out,turn,ret,use,cs,ce,ds,de,turn))continue;
-  const candidate={start,rounds,used,arrival:start+used,after:win-(start+used),diff:Math.abs(before-after),gap:turn,beforeW:before,afterW:after};
-  if(!b||candidate.diff<b.diff||(candidate.diff===b.diff&&start<b.start))b=candidate;
+// [calc-core]
+function penaltyFree(start,rounds,out,turn,ret){let t=start;for(let i=0;i<rounds;i++){for(const x of[t,t+out,t+out+turn,t+out+turn+ret]){const m=((x%1440)+1440)%1440;if(m<480||m>=1380)return false;}t+=out+turn+ret+turn;}return true;}
+function computeBest(out,turn,ret,use,cs,ce,ds,de,avoidPenalty){
+ const base=out+turn+ret;
+ for(const cycle of[1440,2880]){
+  const maxRounds=Math.floor(cycle/(base+turn));
+  for(let rounds=maxRounds;rounds>=1;rounds--){
+   const used=rounds*base+(rounds-1)*turn;
+   if(used+turn>cycle)continue;
+   const validIdx=[];
+   for(let i=0;i<288;i++){const s=i*5;if(validStart(s,rounds,out,turn,ret,use,cs,ce,ds,de,turn)&&(!avoidPenalty||penaltyFree(s,rounds,out,turn,ret)))validIdx.push(i);}
+   if(!validIdx.length)continue;
+   let start,beforeW,afterW;
+   if(validIdx.length===288){
+    let b=null;
+    for(let s=0;s<1440;s+=5){const diff=Math.abs(s-(cycle-used-s));if(!b||diff<b.diff)b={s,diff};}
+    start=b.s;beforeW=start;afterW=cycle-used-start;
+   }else{
+    const set=new Set(validIdx);
+    let origin=0;while(set.has(origin))origin++;
+    const intervals=[];let cur=null;
+    for(let k=1;k<=288;k++){const idx=(origin+k)%288;
+     if(set.has(idx)){if(!cur)cur={start:idx,count:0};cur.count++;}
+     else if(cur){intervals.push(cur);cur=null;}
+    }
+    if(cur)intervals.push(cur);
+    intervals.sort((a,b)=>b.count-a.count);
+    const iv=intervals[0];
+    const midOffset=Math.floor((iv.count-1)/2);
+    start=((iv.start+midOffset)%288)*5;
+    beforeW=(midOffset+1)*5;
+    afterW=(iv.count-midOffset)*5;
+   }
+   return{start,rounds,used,arrival:start+used,window:cycle,gap:turn,beforeW,afterW};
+  }
  }
+ return null;
 }
-return b;}
-function searchRepeat(win){let b=null;
-for(let rounds=Math.floor((win+turn)/(base+turn));rounds>=1&&!b;rounds--){
- for(let start=0;start<day;start+=5){
-  const used=rounds*base+(rounds-1)*turn,arrival=start+used;
-  if(used>win)continue;
-  if(!validStart(start,rounds,out,turn,ret,use,cs,ce,ds,de,turn))continue;
-  const candidate={start,rounds,used,arrival,after:win-arrival,diff:Math.abs(start-(win-used)),gap:turn,beforeW:start,afterW:win-used-start};
-  if(!b||candidate.diff<b.diff)b=candidate;
- }
-}
-return b;}
-let best=search(1440);
-if(!best)best=searchRepeat(1440);
-if(!best){window=2880;best=search(2880);}
+// [/calc-core]
+let best=computeBest(out,turn,ret,use,cs,ce,ds,de,true);
+const altBest=computeBest(out,turn,ret,use,cs,ce,ds,de,false);
+if(!best)best=altBest;
+if(best)window=best.window;
 if(!best)throw Error('CURFEWを避けて運航できるダイヤが見つからない。時間やCURFEW設定を確認してね。');
 $('start').textContent=fmt(best.start);$('window').textContent=window===day?'24時間':'48時間';$('rounds').textContent=best.rounds+'往復';$('flights').textContent=best.rounds*2+'便';$('last').textContent=(best.arrival>=2880?'翌々日 ':best.arrival>=day?'翌日 ':'')+fmt(best.arrival);const dur=n=>String(Math.floor(n/60))+':'+String(n%60).padStart(2,'0');
 $('before').textContent=dur(best.beforeW);$('after').textContent=dur(best.afterW<0?window-best.used:best.afterW);
-$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。往復は詰めて配置し、運航可能時間帯の中央に来るよう始発時刻を選択（自空港の折り返しは${best.gap}分）。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`:`CURFEWなしで計算。往復は詰めて配置し、運航可能時間帯の中央に来るよう始発時刻を選択（自空港の折り返しは${best.gap}分）。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`;
+$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。往復は詰めて配置し、発着がCURFEWに当たらない範囲の中央に来るよう始発時刻を選択（自空港の折り返しは${best.gap}分、周期の境目も同じ）。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`:`CURFEWなしで計算。往復は詰めて配置し、発着がCURFEWに当たらない範囲の中央に来るよう始発時刻を選択（自空港の折り返しは${best.gap}分、周期の境目も同じ）。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`;
+if(altBest&&best&&altBest.rounds>best.rounds)$('explain').textContent+=` ペナルティ回避のため${best.rounds}往復。${altBest.rounds}往復やと始発${fmt(altBest.start)}でEarly/Lateペナルティが付く。`;
+else if(best&&!penaltyFree(best.start,best.rounds,out,turn,ret))$('explain').textContent+=' この便はペナルティ回避が不可能なため、ペナルティ込みの配置。';
 $('result').hidden=false;
 }catch(e){$('error').textContent=e.message;$('error').hidden=false;}});
 </script></body></html>
