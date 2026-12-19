@@ -123,7 +123,8 @@ const got=['out','turn','ret'].filter(id=>results[id]).map(id=>names[id]);
 const miss=['out','turn','ret'].filter(id=>!results[id]).map(id=>names[id]);
 $('status').textContent='読み取り完了（'+(got.length?got.join('・'):'時刻なし')+(miss.length?'／未認識: '+miss.join('・'):'')+'／自空港CURFEW'+(homePair?'認識':'なし又は未認識')+'／目的地CURFEW'+(destPair?'認識':'なし又は未認識')+'）。必ず確認してね。';
 }catch(e){$('status').textContent='読み取りに失敗。時間を手入力してね。'}$('scan').disabled=false;});
-function parse(v){const s=v.trim().replace(/[：]/g,':');let m=s.match(/^(\d{1,3}):(\d{1,2})$/);if(!m&&/^\d{3,4}$/.test(s))m=[s,s.slice(0,-2),s.slice(-2)];if(!m)throw Error('「01:05」または「0105」の形で入力してね。');const h=+m[1],n=+m[2];if(n>59||h*60+n<=0)throw Error('時間の入力を確認してね。');return h*60+n;}
+function parse(v,allowZero){const s=v.trim().replace(/[：]/g,':');let m=s.match(/^(\d{1,3}):(\d{1,2})$/);if(!m&&/^\d{3,4}$/.test(s))m=[s,s.slice(0,-2),s.slice(-2)];if(!m&&allowZero&&/^\d{1,2}$/.test(s))m=[s,s,'0'];if(!m)throw Error('「01:05」または「0105」の形で入力してね。');const h=+m[1],n=+m[2];if(n>59)throw Error('時間の入力を確認してね。');let t=h*60+n;if(allowZero){if(t>1440)throw Error('CURFEWは24時間表記で入力してね。');return t%1440;}if(t<=0)throw Error('時間の入力を確認してね。');return t;}
+['out','turn','ret','curfewStart','curfewEnd','destCurfewStart','destCurfewEnd'].forEach(id=>{$(id).addEventListener('blur',()=>{const v=$(id).value.trim();if(!v)return;try{const t=parse(v,id.includes('urfew'));$(id).value=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}catch(e){}});});
 const fmt=n=>{n=((Math.floor(n)%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
 function inCurfew(t,s,e){t=((t%1440)+1440)%1440;if(s===e)return false;return s<e?(t>=s&&t<=e):(t>=s||t<=e);}
 function validStart(start,rounds,out,turn,ret,use,hs,he,ds,de,gap){let t=start;for(let i=0;i<rounds;i++){if(use){if(hs!==null&&(inCurfew(t,hs,he)||inCurfew(t+out+turn+ret,hs,he)))return false;if(ds!==null&&(inCurfew(t+out,ds,de)||inCurfew(t+out+turn,ds,de)))return false;}t+=out+turn+ret+(gap===undefined?turn:gap);}return true;}
@@ -133,9 +134,9 @@ const out=parse($('out').value),turn=parse($('turn').value),ret=parse($('ret').v
 let cs=null,ce=null,ds=null,de=null;
 if(use){
  const hsv=$('curfewStart').value.trim(),hev=$('curfewEnd').value.trim();
- if(hsv||hev){if(!hsv||!hev)throw Error('自空港CURFEWは開始・終了の両方を入力してね。');cs=parse(hsv);ce=parse(hev);if(cs>=1440||ce>=1440)throw Error('CURFEWは24時間表記で入力してね。');}
+ if(hsv||hev){if(!hsv||!hev)throw Error('自空港CURFEWは開始・終了の両方を入力してね。');cs=parse(hsv,true);ce=parse(hev,true);}
  const dsv=$('destCurfewStart').value.trim(),dev=$('destCurfewEnd').value.trim();
- if(dsv||dev){if(!dsv||!dev)throw Error('目的地CURFEWは開始・終了の両方を入力してね。');ds=parse(dsv);de=parse(dev);if(ds>=1440||de>=1440)throw Error('CURFEWは24時間表記で入力してね。');}
+ if(dsv||dev){if(!dsv||!dev)throw Error('目的地CURFEWは開始・終了の両方を入力してね。');ds=parse(dsv,true);de=parse(dev,true);}
 }
 // [calc-core]
 function penaltyPct(tLocal){const m=((tLocal%1440)+1440)%1440;if(m>=480&&m<1380)return 0;const d=m>=1380?m-1380:Math.min(m+60,480-m);return 0.00065*d;}
