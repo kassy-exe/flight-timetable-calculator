@@ -63,9 +63,8 @@ const regions=[['out',cropBW(.255,.430,.350,.465)],['turn',cropBW(.600,.520,.690
 let got=[];
 for(const[id,cv]of regions){const{data}=await worker.recognize(cv);const t=getTimes(data.text)[0];if(t){$(id).value=t;got.push(id);}}
 let curfewRead=false;
-const{data:cd}=await worker.recognize(cropBW(.755,.474,.960,.506,true));
-const ct=getTimes(cd.text);
-if(ct.length>=2){setRead('curfewStart',ct[0]);setRead('curfewEnd',ct[1]);curfewRead=true;}
+for(const red of[true,false]){const{data:cd}=await worker.recognize(cropBW(.755,.474,.960,.506,red));const ct=getTimes(cd.text);
+if(ct.length>=2){setRead('curfewStart',ct[0]);setRead('curfewEnd',ct[1]);curfewRead=true;break;}}
 if(!curfewRead){setUnread('curfewStart');setUnread('curfewEnd');}
 await worker.terminate();
 $('status').textContent='読み取り完了（'+(got.length?got.length+'項目':'時刻なし')+(curfewRead?'／CURFEW認識':'／CURFEW未認識')+'）。必ず確認してね。';
