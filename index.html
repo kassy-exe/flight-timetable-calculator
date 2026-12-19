@@ -137,33 +137,14 @@ if(use){
 function search(win){let b=null;
 const L=cs!==null&&win===1440?(((cs-ce+1440)%1440)||1440):win,b0=cs!==null&&win===1440?ce:0;
 for(let rounds=Math.floor((win+turn)/(base+turn));rounds>=1&&!b;rounds--){
- const target=(L-rounds*base)/(rounds+1);
- const gapsToTry=[];
- for(let g=Math.max(turn,Math.floor((target-30)/5)*5);g<=target+35;g+=5)if(g>=turn)gapsToTry.push(g);
- if(!gapsToTry.includes(turn))gapsToTry.push(turn);
- for(const gap of gapsToTry){
-  const used=rounds*base+(rounds-1)*gap;
-  if(used>L)continue;
-  const idealBefore=(L-used)/2;
-  for(let off=-60;off<=60;off+=5){
-   const before=Math.max(0,Math.round((idealBefore+off)/5)*5);
-   const start=(b0+before)%1440,after=L-before-used;
-   if(after<0)continue;
-   if(!validStart(start,rounds,out,turn,ret,use,cs,ce,ds,de,gap))continue;
-   const gaps=[before,...Array(rounds-1).fill(gap),after],mean=gaps.reduce((a,c)=>a+c,0)/gaps.length;
-   const score=gaps.reduce((a,c)=>a+Math.abs(c-mean),0);
-   const candidate={start,rounds,used,arrival:start+used,after:win-(start+used),diff:score,gap,beforeW:before,afterW:after};
-   if(!b||score<b.diff||(score===b.diff&&gap<b.gap))b=candidate;
-  }
- }
- if(!b){ /* 等間隔候補が全部CURFEWで弾かれたら、詰め配置で探す */
-  for(let start=0;start<day;start+=5){
-   const used=rounds*base+(rounds-1)*turn,before=(start-b0+1440)%1440,after=L-before-used;
-   if(after<0||used>L)continue;
-   if(!validStart(start,rounds,out,turn,ret,use,cs,ce,ds,de,turn))continue;
-   const candidate={start,rounds,used,arrival:start+used,after:win-(start+used),diff:Math.abs(before-after),gap:turn,beforeW:before,afterW:after};
-   if(!b||candidate.diff<b.diff)b=candidate;
-  }
+ const used=rounds*base+(rounds-1)*turn;
+ if(used>L)continue;
+ for(let start=0;start<day;start+=5){
+  const before=(start-b0+1440)%1440,after=L-before-used;
+  if(after<0)continue;
+  if(!validStart(start,rounds,out,turn,ret,use,cs,ce,ds,de,turn))continue;
+  const candidate={start,rounds,used,arrival:start+used,after:win-(start+used),diff:Math.abs(before-after),gap:turn,beforeW:before,afterW:after};
+  if(!b||candidate.diff<b.diff||(candidate.diff===b.diff&&start<b.start))b=candidate;
  }
 }
 return b;}
@@ -184,7 +165,7 @@ if(!best){window=2880;best=search(2880);}
 if(!best)throw Error('CURFEWを避けて運航できるダイヤが見つからない。時間やCURFEW設定を確認してね。');
 $('start').textContent=fmt(best.start);$('window').textContent=window===day?'24時間':'48時間';$('rounds').textContent=best.rounds+'往復';$('flights').textContent=best.rounds*2+'便';$('last').textContent=(best.arrival>=2880?'翌々日 ':best.arrival>=day?'翌日 ':'')+fmt(best.arrival);const dur=n=>String(Math.floor(n/60))+':'+String(n%60).padStart(2,'0');
 $('before').textContent=dur(best.beforeW);$('after').textContent=dur(best.afterW<0?window-best.used:best.afterW);
-$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。自空港の折り返しは${best.gap}分。運航可能時間帯の中で、始発前の余り・往復間の間隔・最終到着後の余りが等間隔に近くなる配置を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`:`CURFEWなしで計算。自空港の折り返しは${best.gap}分。運航可能時間帯の中で、始発前の余り・往復間の間隔・最終到着後の余りが等間隔に近くなる配置を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`;
+$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。往復は詰めて配置し、運航可能時間帯の中央に来るよう始発時刻を選択（自空港の折り返しは${best.gap}分）。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`:`CURFEWなしで計算。往復は詰めて配置し、運航可能時間帯の中央に来るよう始発時刻を選択（自空港の折り返しは${best.gap}分）。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}周期は${window===day?'24時間':'48時間'}で自動判定。`;
 $('result').hidden=false;
 }catch(e){$('error').textContent=e.message;$('error').hidden=false;}});
 </script></body></html>
