@@ -32,6 +32,8 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0}dt{opacity:
 <label>帰り（FLIGHT TIME）<input id="ret" type="text" inputmode="numeric" placeholder="01:00"></label>
 </div>
 <div class="check"><input id="useCurfew" type="checkbox" checked><label for="useCurfew">CURFEWを考慮する</label></div>
+<div class="check"><input id="allowNextDay" type="checkbox" checked><label for="allowNextDay">翌日到着を許可する（毎日繰り返す運航）</label></div>
+<p class="small">外すと、最終到着が1日枠（00:00〜24:00、長い便は48時間枠）の中に収まるダイヤだけを探す。</p>
 <div class="grid">
 <label>自空港CURFEW開始<input id="curfewStart" class="unread" type="text" placeholder="なし/未読込" inputmode="numeric"></label>
 <label>自空港CURFEW終了<input id="curfewEnd" class="unread" type="text" placeholder="なし/未読込" inputmode="numeric"></label>
@@ -52,7 +54,7 @@ const $=id=>document.getElementById(id);let image=null;
 function setRead(id,value){$(id).value=value;$(id).classList.remove('unread');}
 function setUnread(id){$(id).value='';$(id).classList.add('unread');}
 ['curfewStart','curfewEnd','destCurfewStart','destCurfewEnd'].forEach(id=>$(id).addEventListener('input',()=>$(id).classList.remove('unread')));
-$('file').addEventListener('change',()=>{const f=$('file').files[0];if(!f)return;const url=URL.createObjectURL(f);$('preview').src=url;$('preview').hidden=false;image=new Image();image.onload=()=>$('scan').disabled=false;image.src=url;$('status').textContent='画像を読み込んだよ。';});
+$('file').addEventListener('change',()=>{const f=$('file').files[0];if(!f)return;const url=URL.createObjectURL(f);$('preview').src=url;$('preview').hidden=false;image=new Image();image.onload=()=>{$('scan').disabled=false;if(image.naturalWidth<550)$('status').textContent='画像が小さいと読み取れないことがある。元のスクショ（幅550px以上）で試してね。';};image.src=url;$('status').textContent='画像を読み込んだよ。';});
 const TIME_RE=/(\d{1,3})\s*[:：;]\s*(\d{2})/g;
 function normTime(h,n){h=+h;n=+n;return n<60?String(h).padStart(2,'0')+':'+String(n).padStart(2,'0'):'';}
 function getTimes(s){s=s.replace(/[Oo]/g,'0').replace(/[Il]/g,'1');const out=[];for(const m of s.matchAll(TIME_RE)){const t=normTime(m[1],m[2]);if(t)out.push(t);}return out;}
@@ -125,7 +127,7 @@ function inCurfew(t,s,e){t=((t%1440)+1440)%1440;if(s===e)return false;return s<e
 function validStart(start,rounds,out,turn,ret,use,hs,he,ds,de){let t=start;for(let i=0;i<rounds;i++){if(use){if(hs!==null&&(inCurfew(t,hs,he)||inCurfew(t+out+turn+ret,hs,he)))return false;if(ds!==null&&(inCurfew(t+out,ds,de)||inCurfew(t+out+turn,ds,de)))return false;}t+=out+turn+ret+5;}return true;}
 $('calc').addEventListener('click',()=>{$('error').hidden=true;$('result').hidden=true;try{
 for(const[id,name]of[['out','行き（FLIGHT TIME）'],['turn','折り返し（TURNAROUND）'],['ret','帰り（FLIGHT TIME）']])if(!$ (id).value.trim())throw Error(name+'が未入力。スクショに写っていない場合は手入力してね。');
-const out=parse($('out').value),turn=parse($('turn').value),ret=parse($('ret').value),base=out+turn+ret,day=1440,window=base>day?2880:1440,use=$('useCurfew').checked;
+const out=parse($('out').value),turn=parse($('turn').value),ret=parse($('ret').value),base=out+turn+ret,day=1440,window=base>day?2880:1440,use=$('useCurfew').checked,repeat=$('allowNextDay').checked;
 let cs=null,ce=null,ds=null,de=null;
 if(use){
  const hsv=$('curfewStart').value.trim(),hev=$('curfewEnd').value.trim();
@@ -138,15 +140,16 @@ for(let rounds=Math.floor((window+5)/(base+5));rounds>=1&&!best;rounds--){
  for(let start=0;start<day;start+=5){
   const used=rounds*base+(rounds-1)*5,arrival=start+used,after=window-arrival;
   if(used>window)continue;
+  if(!repeat&&arrival>window)continue;
   if(validStart(start,rounds,out,turn,ret,use,cs,ce,ds,de)){
-   const diff=Math.abs(start-after),candidate={start,rounds,used,arrival,after,diff};
+   const diff=arrival<=window?Math.abs(start-after):Math.abs(start-(window-used)),candidate={start,rounds,used,arrival,after,diff};
    if(!best||diff<best.diff||(diff===best.diff&&start<best.start))best=candidate;
   }
  }
 }
 if(!best)throw Error('CURFEWを避けて運航できるダイヤが見つからない。時間やCURFEW設定を確認してね。');
 $('start').textContent=fmt(best.start);$('window').textContent=window===day?'24時間':'48時間';$('rounds').textContent=best.rounds+'往復';$('flights').textContent=best.rounds*2+'便';$('last').textContent=(best.arrival>=day?'翌日 ':'')+fmt(best.arrival);$('before').textContent=fmt(best.start);$('after').textContent=fmt(best.arrival<=window?best.after:window-best.used);
-$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。往復間隔5分を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}`:`CURFEWなしで計算。往復間隔5分を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}`;
+$('explain').textContent=use?`各往復の出発・到着を空港ごとのCURFEW（自空港 ${cs===null?'なし':fmt(cs)+'〜'+fmt(ce)}／目的地 ${ds===null?'なし':fmt(ds)+'〜'+fmt(de)}）と照合。往復間隔5分を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}${repeat?'':'1日枠内に収まるダイヤのみ検索。'}`:`CURFEWなしで計算。往復間隔5分を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。${best.arrival>=day?'最終到着は翌日で、到着後の余りは翌日の始発までの時間。':''}${repeat?'':'1日枠内に収まるダイヤのみ検索。'}`;
 $('result').hidden=false;
 }catch(e){$('error').textContent=e.message;$('error').hidden=false;}});
 </script></body></html>
