@@ -14,6 +14,7 @@ button:disabled{opacity:.5}.primary{width:100%;margin-top:15px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 label{display:block;font-weight:650;font-size:.92rem}
 input[type=text]{box-sizing:border-box;width:100%;padding:11px;margin-top:6px;border:1px solid #8888;border-radius:8px;background:Canvas;color:CanvasText;font:inherit;font-size:1.05rem}
+input.unread{color:#a3a3a3;border-color:#aaa;background:color-mix(in srgb,CanvasText 3%,Canvas)}
 .status{min-height:1.5em;font-size:.9rem;opacity:.8}.big{font-size:2.2rem;font-weight:850;margin:3px 0 12px}
 dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0}dt{opacity:.75}dd{margin:0;text-align:right;font-weight:650}
 #error{color:#dc2626;font-weight:650}[hidden]{display:none!important}
@@ -32,8 +33,8 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0}dt{opacity:
 </div>
 <div class="check"><input id="useCurfew" type="checkbox" checked><label for="useCurfew">CURFEWを考慮する</label></div>
 <div class="grid">
-<label>CURFEW開始<input id="curfewStart" type="text" value="23:00" inputmode="numeric"></label>
-<label>CURFEW終了<input id="curfewEnd" type="text" value="05:00" inputmode="numeric"></label>
+<label>CURFEW開始<input id="curfewStart" class="unread" type="text" placeholder="未読込" inputmode="numeric"></label>
+<label>CURFEW終了<input id="curfewEnd" class="unread" type="text" placeholder="未読込" inputmode="numeric"></label>
 </div>
 <p class="small">CURFEWは両空港に適用し、出発・到着時刻が禁止時間内になる便を除外する。スクショから自動認識できなかった場合は時刻を入力してね。</p>
 <button class="primary" id="calc">この条件で計算</button><div id="error" hidden role="alert"></div></section>
@@ -46,6 +47,9 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0}dt{opacity:
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);let image=null;
+function setRead(id,value){$(id).value=value;$(id).classList.remove('unread');}
+function setUnread(id){$(id).value='';$(id).classList.add('unread');}
+['curfewStart','curfewEnd'].forEach(id=>$(id).addEventListener('input',()=>$(id).classList.remove('unread')));
 $('file').addEventListener('change',()=>{const f=$('file').files[0];if(!f)return;const url=URL.createObjectURL(f);$('preview').src=url;$('preview').hidden=false;image=new Image();image.onload=()=>$('scan').disabled=false;image.src=url;$('status').textContent='画像を読み込んだよ。'});
 function crop(x1,y1,x2,y2){const c=document.createElement('canvas'),scale=4;c.width=Math.round(image.naturalWidth*(x2-x1)*scale);c.height=Math.round(image.naturalHeight*(y2-y1)*scale);const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(image,Math.round(image.naturalWidth*x1),Math.round(image.naturalHeight*y1),Math.round(image.naturalWidth*(x2-x1)),Math.round(image.naturalHeight*(y2-y1)),0,0,c.width,c.height);return c;}
 function getTime(s){s=s.replace(/[：;]/g,':').replace(/[Oo]/g,'0').replace(/[Il]/g,'1');const m=s.match(/(\d{1,2})\s*:\s*(\d{2})/);if(!m)return'';const h=+m[1],n=+m[2];return n<60?String(h).padStart(2,'0')+':'+String(n).padStart(2,'0'):'';}
@@ -55,14 +59,24 @@ const regions=[['out',crop(.275,.438,.355,.462)],['turn',crop(.595,.530,.685,.55
 for(let i=0;i<regions.length;i++){const[id,cv]=regions[i],{data}=await worker.recognize(cv),t=getTime(data.text);if(t)$(id).value=t;$('status').textContent=`時間を読み取り中… ${i+1}/4`;}
 const {data:curfewData}=await worker.recognize(crop(.765,.480,.955,.505));
 const curfewMatches=[...curfewData.text.replace(/[~—–-]/g,' ').matchAll(/(\\d{1,2})\\s*:\\s*(\\d{2})/g)];
-if(curfewMatches.length>=2){$('curfewStart').value=String(+curfewMatches[0][1]).padStart(2,'0')+':'+curfewMatches[0][2];$('curfewEnd').value=String(+curfewMatches[1][1]).padStart(2,'0')+':'+curfewMatches[1][2];}
-await worker.terminate();$('status').textContent='読み取り完了。3つの時間とCURFEWを確認してね。';}catch(e){$('status').textContent='読み取りに失敗。時間を手入力してね。'}$('scan').disabled=false;});
+let curfewRead=false;
+if(curfewMatches.length>=2){
+ const a=+curfewMatches[0][1],am=+curfewMatches[0][2],b=+curfewMatches[1][1],bm=+curfewMatches[1][2];
+ if(a<24&&b<24&&am<60&&bm<60){
+  setRead('curfewStart',String(a).padStart(2,'0')+':'+String(am).padStart(2,'0'));
+  setRead('curfewEnd',String(b).padStart(2,'0')+':'+String(bm).padStart(2,'0'));
+  curfewRead=true;
+ }
+}
+if(!curfewRead){setUnread('curfewStart');setUnread('curfewEnd');}
+await worker.terminate();$('status').textContent=curfewRead?'読み取り完了。CURFEWも認識したよ。':'読み取り完了。ただしCURFEWは未認識。グレーの欄に手入力してね。';}catch(e){$('status').textContent='読み取りに失敗。時間を手入力してね。'}$('scan').disabled=false;});
 function parse(v){const s=v.trim().replace(/[：]/g,':');let m=s.match(/^(\d{1,3}):(\d{1,2})$/);if(!m&&/^\d{3,4}$/.test(s))m=[s,s.slice(0,-2),s.slice(-2)];if(!m)throw Error('「01:05」または「0105」の形で入力してね。');const h=+m[1],n=+m[2];if(n>59||h*60+n<=0)throw Error('時間の入力を確認してね。');return h*60+n;}
 const fmt=n=>{n=((Math.floor(n)%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
 function inCurfew(t,s,e){t=((t%1440)+1440)%1440;if(s===e)return false;return s<e?(t>=s&&t<e):(t>=s||t<e);}
 function validStart(start,rounds,out,turn,ret,use,s,e){let t=start;for(let i=0;i<rounds;i++){const events=[t,t+out,t+out+turn,t+out+turn+ret];if(use&&events.some(x=>inCurfew(x,s,e)))return false;t+=out+turn+ret+5;}return true;}
 $('calc').addEventListener('click',()=>{$('error').hidden=true;$('result').hidden=true;try{
 const out=parse($('out').value),turn=parse($('turn').value),ret=parse($('ret').value),base=out+turn+ret,day=1440,window=base>day?2880:1440,use=$('useCurfew').checked;
+if(use&&(!$('curfewStart').value.trim()||!$('curfewEnd').value.trim()))throw Error('CURFEWが未読込。開始・終了時刻を入力してね。');
 let cs=0,ce=0;if(use){cs=parse($('curfewStart').value);ce=parse($('curfewEnd').value);if(cs>=1440||ce>=1440)throw Error('CURFEWは24時間表記で入力してね。');}
 let best=null;
 for(let rounds=Math.floor((window+5)/(base+5));rounds>=1&&!best;rounds--){
