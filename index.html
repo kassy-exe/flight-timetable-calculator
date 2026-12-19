@@ -1,142 +1,76 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>飛行機ダイヤ計算</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>スクショから飛行機ダイヤ計算</title>
 <style>
-  :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", Meiryo, sans-serif; }
-  body { margin: 0; padding: 24px 16px; background: Canvas; color: CanvasText; }
-  main { max-width: 560px; margin: auto; }
-  h1 { font-size: 1.5rem; margin: 0 0 8px; }
-  p { line-height: 1.6; }
-  .hint { opacity: .75; font-size: .92rem; }
-  form, .result { border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); border-radius: 14px; padding: 18px; margin-top: 18px; }
-  label { display: block; font-weight: 650; margin: 12px 0 6px; }
-  input { box-sizing: border-box; width: 100%; padding: 12px; font: inherit; font-size: 1.1rem; border: 1px solid #8888; border-radius: 9px; background: Canvas; color: CanvasText; }
-  button { width: 100%; margin-top: 18px; padding: 13px; border: 0; border-radius: 9px; background: #2563eb; color: white; font: inherit; font-weight: 700; cursor: pointer; }
-  button.clear { background: transparent; color: CanvasText; border: 1px solid #8888; margin-top: 10px; }
-  .big { font-size: 2rem; font-weight: 800; margin: 4px 0 12px; }
-  dl { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; margin: 0; }
-  dt { opacity: .8; } dd { margin: 0; font-weight: 650; text-align: right; }
-  .error { color: #dc2626; font-weight: 650; }
-  .result[hidden], .error[hidden] { display: none; }
-</style>
-</head>
-<body>
-<main>
-  <h1>飛行機ダイヤ計算</h1>
-  <p class="hint">時間は「HH:MM」で入力（例：1時間15分 → 01:15）。次の往復までの間隔5分を自動で加算する。</p>
-
-  <form id="form">
-    <label for="outbound">行き</label>
-    <input id="outbound" inputmode="numeric" placeholder="例：01:15" value="01:15" required>
-    <label for="turnaround">折り返し</label>
-    <input id="turnaround" inputmode="numeric" placeholder="例：01:00" value="01:00" required>
-    <label for="return">帰り</label>
-    <input id="return" inputmode="numeric" placeholder="例：01:10" value="01:10" required>
-    <button type="submit">計算する</button>
-    <button type="button" class="clear" id="clear">クリア</button>
-  </form>
-
-  <section class="result" id="result" hidden aria-live="polite">
-    <div class="hint">始発時刻</div>
-    <div class="big" id="start">--:--</div>
-    <dl>
-      <dt>計算する時間枠</dt><dd id="window"></dd>
-      <dt>1往復の所要時間</dt><dd id="cycle"></dd>
-      <dt>最大往復数</dt><dd id="rounds"></dd>
-      <dt>運航便数（片道便）</dt><dd id="flights"></dd>
-      <dt>始発前の余り（切り捨て後）</dt><dd id="before"></dd>
-      <dt>最終到着時刻</dt><dd id="last"></dd>
-      <dt>最終到着後の余り</dt><dd id="after"></dd>
-    </dl>
-    <p class="hint" id="note"></p>
-  </section>
-  <p class="error" id="error" hidden role="alert"></p>
+:root{font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;color-scheme:light dark}
+body{margin:0;padding:22px 15px;background:Canvas;color:CanvasText}main{max-width:640px;margin:auto}
+h1{font-size:1.4rem;margin:0 0 8px}.small{opacity:.75;font-size:.9rem;line-height:1.55}
+.box,.result{border:1px solid color-mix(in srgb,CanvasText 22%,transparent);border-radius:14px;padding:16px;margin:16px 0}
+input[type=file]{width:100%;margin:10px 0}#preview{display:block;max-width:100%;max-height:380px;margin:12px auto;border-radius:8px}
+button{border:0;border-radius:9px;padding:12px 15px;font:inherit;font-weight:700;background:#2563eb;color:white;cursor:pointer}
+button:disabled{opacity:.5}.primary{width:100%;margin-top:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-weight:650;font-size:.92rem}
+input[type=text]{box-sizing:border-box;width:100%;padding:11px;margin-top:6px;border:1px solid #8888;border-radius:8px;background:Canvas;color:CanvasText;font:inherit;font-size:1.05rem}
+.status{min-height:1.5em;font-size:.9rem;opacity:.8}.big{font-size:2.2rem;font-weight:850;margin:3px 0 12px}
+dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0}dt{opacity:.75}dd{margin:0;text-align:right;font-weight:650}
+#error{color:#dc2626;font-weight:650}[hidden]{display:none!important}
+.check{display:flex;align-items:center;gap:9px;margin:16px 0 8px}.check input{width:20px;height:20px}
+</style></head><body><main>
+<h1>スクショから飛行機ダイヤ計算</h1>
+<p class="small">便の詳細画面を選択すると、行き・折り返し・帰りの時間を読み取る。CURFEWも設定して、出発・到着が禁止時間に重ならないダイヤを探す。</p>
+<section class="box"><strong>① スクショを選択</strong>
+<input id="file" type="file" accept="image/*"><img id="preview" alt="選択したスクリーンショット" hidden>
+<button id="scan" disabled>スクショを読み取る</button><div class="status" id="status" aria-live="polite"></div></section>
+<section class="box"><strong>② 時間を確認・修正</strong>
+<div class="grid">
+<label>行き（FLIGHT TIME）<input id="out" type="text" inputmode="numeric" placeholder="01:05"></label>
+<label>折り返し（TURNAROUND）<input id="turn" type="text" inputmode="numeric" placeholder="01:00"></label>
+<label>帰り（FLIGHT TIME）<input id="ret" type="text" inputmode="numeric" placeholder="01:00"></label>
+</div>
+<div class="check"><input id="useCurfew" type="checkbox" checked><label for="useCurfew">CURFEWを考慮する</label></div>
+<div class="grid">
+<label>CURFEW開始<input id="curfewStart" type="text" value="23:00" inputmode="numeric"></label>
+<label>CURFEW終了<input id="curfewEnd" type="text" value="05:00" inputmode="numeric"></label>
+</div>
+<p class="small">CURFEWは両空港に適用し、出発・到着時刻が禁止時間内になる便を除外する。スクショから自動認識できなかった場合は時刻を入力してね。</p>
+<button class="primary" id="calc">この条件で計算</button><div id="error" hidden role="alert"></div></section>
+<section class="result" id="result" hidden aria-live="polite">
+<div class="small">始発時刻</div><div class="big" id="start">--:--</div>
+<dl><dt>計算時間枠</dt><dd id="window"></dd><dt>最大往復数</dt><dd id="rounds"></dd><dt>片道便数</dt><dd id="flights"></dd><dt>最終到着</dt><dd id="last"></dd><dt>始発前の余り</dt><dd id="before"></dd><dt>最終到着後の余り</dt><dd id="after"></dd></dl>
+<p class="small" id="explain"></p></section>
+<p class="small">OCRは端末内のブラウザで実行。初回は読み取りエンジンの読み込みに通信が必要。認識結果は必ず確認してね。</p>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
-(() => {
-  const $ = id => document.getElementById(id);
-  const BETWEEN = 5;
-  const DAY = 24 * 60;
-  const format = mins => {
-    mins = Math.max(0, Math.floor(mins));
-    const h = Math.floor(mins / 60), m = mins % 60;
-    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-  };
-  const parse = value => {
-    const s = value.trim();
-    let h, m;
-    if (/^\d{1,3}:\d{1,2}$/.test(s)) {
-      [h, m] = s.split(':').map(Number);
-    } else if (/^\d{3,4}$/.test(s)) {
-      h = Number(s.slice(0, -2)); m = Number(s.slice(-2));
-    } else {
-      throw new Error('時間は「HH:MM」または「HHMM」で入力してね。');
-    }
-    if (m > 59 || h < 0 || h * 60 + m <= 0) throw new Error('分は00〜59、時間は0より大きく入力してね。');
-    return h * 60 + m;
-  };
-  const fields = [$('outbound'), $('turnaround'), $('return')];
-  let calculated = false;
-  const doClear = () => {
-    fields.forEach(field => { field.value = ''; });
-    $('error').hidden = true;
-    $('result').hidden = true;
-    calculated = false;
-    fields[0].focus();
-  };
-  fields.forEach((field, i) => {
-    field.addEventListener('keydown', e => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      if (calculated) { doClear(); return; }
-      if (i < fields.length - 1) {
-        fields[i + 1].focus();
-        fields[i + 1].select();
-      } else {
-        $('form').requestSubmit();
-      }
-    });
-    field.addEventListener('input', () => { calculated = false; });
-  });
-  $('clear').addEventListener('click', doClear);
-  $('form').addEventListener('submit', e => {
-    e.preventDefault();
-    $('error').hidden = true;
-    $('result').hidden = true;
-    try {
-      const out = parse($('outbound').value);
-      const turn = parse($('turnaround').value);
-      const ret = parse($('return').value);
-      const baseCycle = out + turn + ret;
-      const cycle = baseCycle + BETWEEN;
-      const window = baseCycle > DAY ? DAY * 2 : DAY;
-      const rounds = Math.floor((window + BETWEEN) / cycle);
-      if (rounds < 1) throw new Error('48時間でも1往復が入りません。入力時間を確認してね。');
-      const used = rounds * baseCycle + (rounds - 1) * BETWEEN;
-      const leftover = window - used;
-      const start = Math.floor((leftover / 2) / 5) * 5;
-      const finalArrival = start + used;
-      const after = window - finalArrival;
-      $('start').textContent = format(start);
-      $('window').textContent = window === DAY ? '24時間' : '48時間';
-      $('cycle').textContent = format(cycle) + '（次の往復まで5分を含む）';
-      $('rounds').textContent = rounds + '往復';
-      $('flights').textContent = (rounds * 2) + '便';
-      $('before').textContent = format(start);
-      $('last').textContent = (finalArrival >= DAY ? '翌日 ' : '') + format(finalArrival % DAY);
-      $('after').textContent = format(after);
-      $('note').textContent = `余り${format(leftover)}を半分に分け、始発時刻を5分刻みで切り捨てた結果。`;
-      $('result').hidden = false;
-      calculated = true;
-    } catch (err) {
-      $('error').textContent = err.message;
-      $('error').hidden = false;
-    }
-  });
-})();
-</script>
-</body>
-</html>
+const $=id=>document.getElementById(id);let image=null;
+$('file').addEventListener('change',()=>{const f=$('file').files[0];if(!f)return;const url=URL.createObjectURL(f);$('preview').src=url;$('preview').hidden=false;image=new Image();image.onload=()=>$('scan').disabled=false;image.src=url;$('status').textContent='画像を読み込んだよ。'});
+function crop(x1,y1,x2,y2){const c=document.createElement('canvas'),scale=4;c.width=Math.round(image.naturalWidth*(x2-x1)*scale);c.height=Math.round(image.naturalHeight*(y2-y1)*scale);const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(image,Math.round(image.naturalWidth*x1),Math.round(image.naturalHeight*y1),Math.round(image.naturalWidth*(x2-x1)),Math.round(image.naturalHeight*(y2-y1)),0,0,c.width,c.height);return c;}
+function getTime(s){s=s.replace(/[：;]/g,':').replace(/[Oo]/g,'0').replace(/[Il]/g,'1');const m=s.match(/(\d{1,2})\s*:\s*(\d{2})/);if(!m)return'';const h=+m[1],n=+m[2];return n<60?String(h).padStart(2,'0')+':'+String(n).padStart(2,'0'):'';}
+$('scan').addEventListener('click',async()=>{if(!image)return;$('scan').disabled=true;$('status').textContent='画面の時間欄を読み取り中…';try{const worker=await Tesseract.createWorker('eng');await worker.setParameters({tessedit_char_whitelist:'0123456789:'});const regions=[['out',crop(.245,.485,.335,.515)],['turn',crop(.605,.595,.675,.625)],['ret',crop(.245,.695,.335,.725)]];for(let i=0;i<regions.length;i++){const[id,cv]=regions[i],{data}=await worker.recognize(cv),t=getTime(data.text);if(t)$(id).value=t;$('status').textContent=`読み取り中… ${i+1}/3`;}await worker.terminate();$('status').textContent='読み取り完了。CURFEW時刻も確認してね。';}catch(e){$('status').textContent='読み取りに失敗。時間を手入力してね。'}$('scan').disabled=false;});
+function parse(v){const s=v.trim().replace(/[：]/g,':');let m=s.match(/^(\d{1,3}):(\d{1,2})$/);if(!m&&/^\d{3,4}$/.test(s))m=[s,s.slice(0,-2),s.slice(-2)];if(!m)throw Error('「01:05」または「0105」の形で入力してね。');const h=+m[1],n=+m[2];if(n>59||h*60+n<=0)throw Error('時間の入力を確認してね。');return h*60+n;}
+const fmt=n=>{n=((Math.floor(n)%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
+function inCurfew(t,s,e){t=((t%1440)+1440)%1440;if(s===e)return false;return s<e?(t>=s&&t<e):(t>=s||t<e);}
+function validStart(start,rounds,out,turn,ret,use,s,e){let t=start;for(let i=0;i<rounds;i++){const events=[t,t+out,t+out+turn,t+out+turn+ret];if(use&&events.some(x=>inCurfew(x,s,e)))return false;t+=out+turn+ret+5;}return true;}
+$('calc').addEventListener('click',()=>{$('error').hidden=true;$('result').hidden=true;try{
+const out=parse($('out').value),turn=parse($('turn').value),ret=parse($('ret').value),base=out+turn+ret,day=1440,window=base>day?2880:1440,use=$('useCurfew').checked;
+let cs=0,ce=0;if(use){cs=parse($('curfewStart').value);ce=parse($('curfewEnd').value);if(cs>=1440||ce>=1440)throw Error('CURFEWは24時間表記で入力してね。');}
+let best=null;
+for(let rounds=Math.floor((window+5)/(base+5));rounds>=1&&!best;rounds--){
+ for(let start=0;start<day;start+=5){
+  const used=rounds*base+(rounds-1)*5,arrival=start+used,after=window-arrival;
+  if(after<0)continue;
+  if(validStart(start,rounds,out,turn,ret,use,cs,ce)){
+   const diff=Math.abs(start-after),candidate={start,rounds,used,arrival,after,diff};
+   if(!best||diff<best.diff||(diff===best.diff&&start<best.start))best=candidate;
+  }
+ }
+}
+if(!best)throw Error('CURFEWを避けて運航できるダイヤが見つからない。時間やCURFEW設定を確認してね。');
+$('start').textContent=fmt(best.start);$('window').textContent=window===day?'24時間':'48時間';$('rounds').textContent=best.rounds+'往復';$('flights').textContent=best.rounds*2+'便';$('last').textContent=(best.arrival>=day?'翌日 ':'')+fmt(best.arrival);$('before').textContent=fmt(best.start);$('after').textContent=fmt(best.after);
+$('explain').textContent=`各往復の出発・到着時刻をCURFEW（${use?fmt(cs)+'〜'+fmt(ce):'無効'}）と照合。往復間隔5分を${best.rounds-1}回加算し、始発前と最終到着後の余りが最も近くなる5分刻みの時刻を選択。`;
+$('result').hidden=false;
+}catch(e){$('error').textContent=e.message;$('error').hidden=false;}});
+</script></body></html>
