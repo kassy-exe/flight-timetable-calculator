@@ -21,7 +21,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:9px 12px;margin:0}dt{opacity:
 .check{display:flex;align-items:center;gap:9px;margin:16px 0 8px}.check input{width:20px;height:20px}
 </style></head><body><main>
 <h1>スクショから飛行機ダイヤ計算</h1>
-<p class="small">便の詳細画面を選択すると、行き・折り返し・帰りの時間を読み取る。往復数を最大化し、Early/Lateペナルティ（08:00前・23:00以降、境界から約0.065%/分）が最小になる始発時刻を探す。CURFEWは運航禁止として扱う（空港ごとに設定。CURFEWのない空港は欄を空にする）。</p>
+<p class="small">便の詳細画面を選択すると、行き・折り返し・帰りの時間を読み取る。往復数を最大化し、Early/Lateペナルティ（06:00前・23:00以降。出発は約0.25%/分、到着は約0.1%/分、上限30%）が最小になる始発時刻を探す。CURFEWは運航禁止として扱う（空港ごとに設定。CURFEWのない空港は欄を空にする）。</p>
 <section class="box"><strong>① スクショを選択</strong>
 <input id="file" type="file" accept="image/*"><img id="preview" alt="選択したスクリーンショット" hidden>
 <button id="scan" disabled>スクショを読み取る</button><div class="status" id="status" aria-live="polite"></div></section>
@@ -139,9 +139,11 @@ if(use){
  if(dsv||dev){if(!dsv||!dev)throw Error('目的地CURFEWは開始・終了の両方を入力してね。');ds=parse(dsv,true);de=parse(dev,true);}
 }
 // [calc-core]
-function penaltyPct(tLocal){const m=((tLocal%1440)+1440)%1440;if(m>=480&&m<1380)return 0;const d=m>=1380?m-1380:Math.min(m+60,480-m);return 0.00065*d;}
-function penaltyScore(start,rounds,out,turn,ret,tz){let t=start,sc=0;for(let i=0;i<rounds;i++){sc+=Math.max(penaltyPct(t),penaltyPct(t+out+tz));sc+=Math.max(penaltyPct(t+out+turn+tz),penaltyPct(t+out+turn+ret));t+=out+turn+ret+turn;}return sc;}
-function penaltyCount(start,rounds,out,turn,ret){let t=start,c=0;for(let i=0;i<rounds;i++){for(const x of[t,t+out,t+out+turn,t+out+turn+ret]){const m=((x%1440)+1440)%1440;if(m<480||m>=1380)c++;}t+=out+turn+ret+turn;}return c;}
+function penaltyPct(tLocal,rate){const m=((tLocal%1440)+1440)%1440;if(m>=360&&m<1380)return 0;const d=m>=1380?m-1380:Math.min(m+60,360-m);return Math.min(0.30,rate*d);}
+function depPct(t){return penaltyPct(t,0.0025);}
+function arrPct(t){return penaltyPct(t,0.001);}
+function penaltyScore(start,rounds,out,turn,ret,tz){let t=start,sc=0;for(let i=0;i<rounds;i++){sc+=Math.max(depPct(t),arrPct(t+out+tz));sc+=Math.max(depPct(t+out+turn+tz),arrPct(t+out+turn+ret));t+=out+turn+ret+turn;}return sc;}
+function penaltyCount(start,rounds,out,turn,ret){let t=start,c=0;for(let i=0;i<rounds;i++){for(const x of[t,t+out,t+out+turn,t+out+turn+ret]){const m=((x%1440)+1440)%1440;if(m<360||m>=1380)c++;}t+=out+turn+ret+turn;}return c;}
 function penaltyFree(start,rounds,out,turn,ret,tz){return penaltyScore(start,rounds,out,turn,ret,tz||0)===0;}
 function computeBest(out,turn,ret,use,cs,ce,ds,de,avoidPenalty,soft,tz){
  const base=out+turn+ret;tz=tz||0;const hardUse=use&&!soft;
